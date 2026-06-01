@@ -1,0 +1,101 @@
+services:
+
+  # ── 1. Pruebas automatizadas ─────────────────────────────────────────────
+  # Se ejecuta primero. Si falla, Docker no levanta los demás servicios.
+  tests:
+    build:
+      context: .
+      dockerfile: Firmeza.Tests/Dockerfile
+    container_name: firmeza_tests
+    networks:
+      - firmeza_net
+
+  # ── 2. Base de datos ─────────────────────────────────────────────────────
+  db:
+    image: postgres:16
+    container_name: firmeza_db
+    environment:
+      POSTGRES_DB: firmeza_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: Qwe.123*
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d firmeza_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    networks:
+      - firmeza_net
+    depends_on:
+      tests:
+        condition: service_completed_successfully
+
+  # ── 3. API REST ───────────────────────────────────────────────────────────
+  api:
+    build:
+      context: .
+      dockerfile: Firmeza.API/Dockerfile
+    container_name: firmeza_api
+    ports:
+      - "5001:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_URLS=http://+:8080
+      - ConnectionStrings__DefaultConnection=Host=db;Database=firmeza_db;Username=postgres;Password=Qwe.123*
+    depends_on:
+      db:
+        condition: service_healthy
+      tests:
+        condition: service_completed_successfully
+    networks:
+      - firmeza_net
+
+  # ── 4. Admin (Razor Pages) ────────────────────────────────────────────────
+  admin:
+    build:
+      context: .
+      dockerfile: Firmeza.Web/Dockerfile
+    container_name: firmeza_admin
+    ports:
+      - "5000:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_URLS=http://+:8080
+      - ConnectionStrings__DefaultConnection=Host=db;Database=firmeza_db;Username=postgres;Password=Qwe.123*
+    depends_on:
+      db:
+        condition: service_healthy
+      tests:
+        condition: service_completed_successfully
+    volumes:
+      - recibos_data:/app/wwwroot/recibos
+    networks:
+      - firmeza_net
+
+  # ── 5. Cliente SPA (React + Nginx) ───────────────────────────────────────
+  client:
+    build:
+      context: ./Firmeza.Client
+      dockerfile: Dockerfile
+    container_name: firmeza_client
+    ports:
+      - "3000:80"
+    depends_on:
+      tests:
+        condition: service_completed_successfully
+      api:
+        condition: service_started
+    networks:
+      - firmeza_net
+
+networks:
+  firmeza_net:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  recibos_data:

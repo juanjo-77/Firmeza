@@ -1,0 +1,92 @@
+@page
+@model Firmeza.Web.Pages.Ventas.CrearModel
+@{ ViewData["Title"] = "Nueva Venta"; }
+<h2 class="mb-4"><i class="bi bi-cart-plus me-2"></i>Nueva Venta</h2>
+<div class="card border-0 shadow-sm" style="max-width:700px">
+    <div class="card-body">
+        <form method="post">
+            <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+            <div class="mb-3">
+                <label asp-for="Venta.ClienteId" class="form-label">Cliente</label>
+                <select asp-for="Venta.ClienteId" asp-items="Model.ClientesSelect" class="form-select">
+                    <option value="">-- Selecciona un cliente --</option>
+                </select>
+                <span asp-validation-for="Venta.ClienteId" class="text-danger small"></span>
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Producto</label>
+                <select id="productoSelect" class="form-select">
+                    <option value="">-- Selecciona un producto --</option>
+                    @foreach (var p in Model.Productos)
+                    {
+                        <option value="@p.Id" data-precio="@p.Precio" data-nombre="@p.Nombre">@p.Nombre — $@p.Precio.ToString("N2")</option>
+                    }
+                </select>
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Cantidad</label>
+                <input type="number" id="cantidadInput" class="form-control" min="1" value="1" style="max-width:120px" />
+            </div>
+            <button type="button" class="btn btn-outline-secondary mb-3" onclick="agregarDetalle()">
+                <i class="bi bi-plus"></i> Agregar producto
+            </button>
+
+            <div id="detallesContainer"></div>
+            <input type="hidden" id="detallesJson" name="DetallesJson" />
+
+            <table class="table table-sm" id="tablaDetalles">
+                <thead><tr><th>Producto</th><th>Cant.</th><th>Precio</th><th>Subtotal</th><th></th></tr></thead>
+                <tbody id="tbodyDetalles"></tbody>
+                <tfoot>
+                    <tr><td colspan="3" class="text-end fw-bold">IVA (19%):</td><td id="ivaTotal">$0.00</td><td></td></tr>
+                    <tr><td colspan="3" class="text-end fw-bold">Total:</td><td id="totalFinal">$0.00</td><td></td></tr>
+                </tfoot>
+            </table>
+
+            <div class="d-flex gap-2 mt-3">
+                <button type="submit" class="btn btn-primary">Registrar venta</button>
+                <a asp-page="Index" class="btn btn-outline-secondary">Cancelar</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    let detalles = [];
+
+    function agregarDetalle() {
+        const sel = document.getElementById('productoSelect');
+        const cant = parseInt(document.getElementById('cantidadInput').value);
+        if (!sel.value || cant < 1) return;
+        const precio = parseFloat(sel.selectedOptions[0].dataset.precio);
+        const nombre = sel.selectedOptions[0].dataset.nombre;
+        const idx = detalles.findIndex(d => d.ProductoId == sel.value);
+        if (idx >= 0) { detalles[idx].Cantidad += cant; }
+        else { detalles.push({ ProductoId: parseInt(sel.value), Nombre: nombre, Cantidad: cant, PrecioUnitario: precio }); }
+        renderDetalles();
+    }
+
+    function eliminarDetalle(i) { detalles.splice(i, 1); renderDetalles(); }
+
+    function renderDetalles() {
+        const tbody = document.getElementById('tbodyDetalles');
+        tbody.innerHTML = '';
+        let subtotalTotal = 0;
+        detalles.forEach((d, i) => {
+            const sub = d.Cantidad * d.PrecioUnitario;
+            subtotalTotal += sub;
+            tbody.innerHTML += `<tr>
+                <td>${d.Nombre}</td><td>${d.Cantidad}</td>
+                <td>$${d.PrecioUnitario.toFixed(2)}</td>
+                <td>$${sub.toFixed(2)}</td>
+                <td><button type="button" class="btn btn-sm btn-outline-danger" onclick="eliminarDetalle(${i})">✕</button></td>
+            </tr>`;
+        });
+        const iva = subtotalTotal * 0.19;
+        document.getElementById('ivaTotal').textContent = '$' + iva.toFixed(2);
+        document.getElementById('totalFinal').textContent = '$' + (subtotalTotal + iva).toFixed(2);
+        document.getElementById('detallesJson').value = JSON.stringify(detalles);
+    }
+</script>
+}
